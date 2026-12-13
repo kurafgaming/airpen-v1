@@ -1,8 +1,6 @@
 ---
 
-### 2. `hardware/BOM.md`
 
-```markdown
 # Bill of Materials & Wiring (`airpen-v1`)
 
 ## Parts List
