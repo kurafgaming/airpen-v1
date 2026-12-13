@@ -32,13 +32,8 @@ Quick Start
 Flash the ring: Open firmware/airpen_v1.ino in Arduino IDE (board: ESP32C3 Dev Module) and upload via USB-C.
 
 Install Python dependencies:
-
-Bash
 cd vision
 pip install -r requirements.txt
-Run the tracker:
-
-Bash
 python tracker.py
 Calibrate: Click the 4 corners of your drawing area in the camera window (Top-Left → Top-Right → Bottom-Right → Bottom-Left), then start drawing.
 
