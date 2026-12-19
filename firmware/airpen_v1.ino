@@ -1,8 +1,5 @@
 #include <Wire.h>
-#include <BLEDevice.h>
-#include <BLEServer.h>
-#include <BLEUtils.h>
-#include <BLE2902.h>
+#include <BLE.h>
 
 // Pin definitions (ESP32-C3 SuperMini)
 const int BTN_PIN = 4;
@@ -10,23 +7,15 @@ const int IR_LED  = 5;
 const int SDA_PIN = 8;
 const int SCL_PIN = 9;
 
-// MPU-6050 I2C address & registers
+// MPU-6050 I2C address
 const uint8_t MPU_ADDR = 0x68;
 
-// BLE UUIDs
+// BLE UUIDs (Nordic UART style)
 #define SERVICE_UUID        "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
 #define CHARACTERISTIC_UUID "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
 
-BLECharacteristic* pCharacteristic = nullptr;
+BLECharacteristic txChar;
 bool deviceConnected = false;
-
-class ServerCallbacks : public BLEServerCallbacks {
-  void onConnect(BLEServer* pServer) override { deviceConnected = true; }
-  void onDisconnect(BLEServer* pServer) override {
-    deviceConnected = false;
-    pServer->startAdvertising();
-  }
-};
 
 void initMPU() {
   Wire.begin(SDA_PIN, SCL_PIN);
@@ -59,18 +48,36 @@ void setup() {
 
   initMPU();
 
-  BLEDevice::init("AirPen-v1");
-  BLEServer* pServer = BLEDevice::createServer();
-  pServer->setCallbacks(new ServerCallbacks());
+  BTStatus status = BLE.begin("AirPen-v1");
+  if (!status) {
+    Serial.printf("BLE init failed: %s\n", status.toString());
+    return;
+  }
 
-  BLEService* pService = pServer->createService(SERVICE_UUID);
-  pCharacteristic = pService->createCharacteristic(
+  BLEServer server = BLE.createServer();
+  server.onConnect([](BLEServer srv, const BLEConnInfo &conn) {
+    deviceConnected = true;
+    Serial.printf("Connected: %s\n", conn.getAddress().toString().c_str());
+  });
+  server.onDisconnect([](BLEServer srv, const BLEConnInfo &conn, uint8_t reason) {
+    deviceConnected = false;
+    Serial.printf("Disconnected (reason 0x%02X)\n", reason);
+    BLE.getAdvertising().start();
+  });
+
+  BLEService svc = server.createService(SERVICE_UUID);
+  txChar = svc.createCharacteristic(
     CHARACTERISTIC_UUID,
-    BLECharacteristic::PROPERTY_NOTIFY
+    BLEProperty::Read | BLEProperty::Notify,
+    BLEPermission::ReadOpen
   );
-  pCharacteristic->addDescriptor(new BLE2902());
-  pService->start();
-  pServer->getAdvertising()->start();
+
+  server.start();
+
+  BLEAdvertising adv = BLE.getAdvertising();
+  adv.addServiceUUID(SERVICE_UUID);
+  adv.start();
+
   Serial.println("AirPen v1 BLE ready");
 }
 
@@ -89,9 +96,9 @@ void loop() {
   }
 
   Serial.println(payload);
-  if (deviceConnected && pCharacteristic != nullptr) {
-    pCharacteristic->setValue(payload.c_str());
-    pCharacteristic->notify();
+  if (deviceConnected && txChar) {
+    txChar.setValue(payload.c_str());
+    txChar.notify();
   }
 
   delay(payload == "CLEAR" ? 300 : 30);
